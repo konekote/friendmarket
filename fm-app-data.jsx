@@ -155,7 +155,18 @@ window.FM_REPLIES = [
 // ---- persistence ----
 window.FM_STORE_KEY = 'friendmarket:proto:v13';
 window.fmLoad = function () {
-  try { const raw = localStorage.getItem(window.FM_STORE_KEY); if (raw) return JSON.parse(raw); } catch (e) {}
+  try {
+    const raw = localStorage.getItem(window.FM_STORE_KEY);
+    if (raw) {
+      const stored = JSON.parse(raw);
+      // Always ensure seed topics are present so Browse is never empty for real users
+      const seed = window.fmSeed();
+      const existingIds = new Set((stored.topics || []).map((t) => t.id));
+      const missingSeeds = seed.topics.filter((t) => !t.mine && !existingIds.has(t.id));
+      if (missingSeeds.length > 0) stored.topics = [...(stored.topics || []), ...missingSeeds];
+      return stored;
+    }
+  } catch (e) {}
   return window.fmSeed();
 };
 window.fmSave = function (state) {

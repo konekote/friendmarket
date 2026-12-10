@@ -69,7 +69,7 @@ function AuthScreen({ onAuth }) {
       setLoading(false);
       if (error) { setErr(error.status === 429 ? 'Too many attempts — please wait a few minutes and try again.' : error.message); return; }
       const meta = data.user.user_metadata;
-      onAuth({ username: meta.username || em, email: em, presence: 'online', status: meta.status || '' });
+      onAuth({ username: meta.username || em, email: em, presence: 'online', status: meta.status || '', isAdmin: !!meta.isAdmin });
       return;
     }
 

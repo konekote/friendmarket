@@ -31,9 +31,9 @@
   );
 </script>
 
-<script type="text/babel" src="fm-app-data.jsx?v=19"></script>
+<script type="text/babel" src="fm-app-data.jsx?v=20"></script>
 <script type="text/babel" src="fm-app-ui.jsx?v=11"></script>
-<script type="text/babel" src="fm-app-screens.jsx?v=50"></script>
+<script type="text/babel" src="fm-app-screens.jsx?v=51"></script>
 
 <script type="text/babel">
 const { useState, useEffect, useRef, useCallback } = React;
@@ -205,7 +205,7 @@ function App() {
     window.FM_SB.auth.getSession().then(({ data: { session } }) => {
       if (session) {
         const meta = session.user.user_metadata;
-        onSessionRestore({ username: meta.username || session.user.email, email: session.user.email, presence: 'online', status: meta.status || '' });
+        onSessionRestore({ username: meta.username || session.user.email, email: session.user.email, presence: 'online', status: meta.status || '', isAdmin: !!meta.isAdmin });
       }
     });
     const { data: { subscription } } = window.FM_SB.auth.onAuthStateChange((event, session) => {
@@ -416,8 +416,10 @@ function App() {
                 <div style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 30, minWidth: 148, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: '0 8px 24px rgba(20,70,110,.2)', padding: 4, display: 'flex', flexDirection: 'column', gap: 1 }}>
                   <button style={{ width: '100%', justifyContent: 'flex-start', fontWeight: s.view === 'profile' ? 700 : 400 }}
                     onClick={() => { setAcctMenuOpen(false); goView('profile'); }}>My Account</button>
-                  <button style={{ width: '100%', justifyContent: 'flex-start', fontWeight: s.view === 'admin' ? 700 : 400 }}
-                    onClick={() => { setAcctMenuOpen(false); goView('admin'); }}>Admin</button>
+                  {(s.account.isAdmin || s.account.email === 'demo@localhost') && (
+                    <button style={{ width: '100%', justifyContent: 'flex-start', fontWeight: s.view === 'admin' ? 700 : 400 }}
+                      onClick={() => { setAcctMenuOpen(false); goView('admin'); }}>Admin</button>
+                  )}
                 </div>
               )}
             </div>
@@ -435,7 +437,9 @@ function App() {
                   Chats {chatsBadge > 0 && <span className="fm-count">{chatsBadge}</span>}
                 </button>
                 <button className={s.view === 'profile' ? 'is-active' : ''} onClick={() => goView('profile')}>My Account</button>
-                <button className={s.view === 'admin' ? 'is-active' : ''} onClick={() => goView('admin')}>Admin</button>
+                {(s.account.isAdmin || s.account.email === 'demo@localhost') && (
+                  <button className={s.view === 'admin' ? 'is-active' : ''} onClick={() => goView('admin')}>Admin</button>
+                )}
                 <div className="fm-menu-sep"></div>
                 <button className="fm-menu-post" onClick={() => { setComposeOpen(true); setMenuOpen(false); }}>{'+'} Post a new topic</button>
               </div>
