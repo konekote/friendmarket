@@ -164,7 +164,7 @@ function AuthScreen({ onAuth }) {
           <React.Fragment>
             {window.location.hostname === 'localhost' && (
               <button type="button" className="fm-btn fm-btn--primary" style={{ marginBottom: 12, width: '100%', background: '#1e3a1e', borderColor: '#2d6a2d', color: '#6fcf6f' }}
-                onClick={() => onAuth({ username: 'demo_user', email: 'demo@localhost', presence: 'online', status: 'just testing things' })}>
+                onClick={() => onAuth({ username: 'demo_user', email: 'demo@localhost', presence: 'online', status: 'just testing things', isAdmin: true })}>
                 Demo login (localhost only)
               </button>
             )}

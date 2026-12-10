@@ -33,7 +33,7 @@
 
 <script type="text/babel" src="fm-app-data.jsx?v=20"></script>
 <script type="text/babel" src="fm-app-ui.jsx?v=11"></script>
-<script type="text/babel" src="fm-app-screens.jsx?v=51"></script>
+<script type="text/babel" src="fm-app-screens.jsx?v=52"></script>
 
 <script type="text/babel">
 const { useState, useEffect, useRef, useCallback } = React;
@@ -180,8 +180,14 @@ function App() {
   const onAuth = (acct) => {
     setS((p) => ({ ...p, account: acct, view: 'browse' }));
   };
-  const onSessionRestore = (acct) => {
-    setS((p) => ({ ...p, account: acct, view: p.view || 'browse' }));
+const onSessionRestore = (acct) => {
+    setS((p) => {
+      const seed = window.fmSeed();
+      const existingIds = new Set((p.topics || []).map((t) => t.id));
+      const missing = seed.topics.filter((t) => !existingIds.has(t.id));
+      const topics = missing.length > 0 ? [...(p.topics || []), ...missing] : p.topics;
+      return { ...p, account: acct, view: p.view || 'browse', topics };
+    });
   };
   const onLogout = async () => {
     await window.FM_SB.auth.signOut();
