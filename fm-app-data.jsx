@@ -121,6 +121,14 @@ window.fmSeed = function () {
     ],
     conversations,
     openChats: [],
+    reports: [
+      { id: 'rep1', type: 'topic', targetId: 'dp1', name: 'echo_loop', title: 'Favorite city for solo travel that felt totally safe?', reason: 'spam', severity: 'low', ts: daysBack(3), status: 'pending' },
+      { id: 'rep2', type: 'topic', targetId: 'pd2', name: 'aqua_nora', title: 'Hot takes on overrated movies — go', reason: 'harassment', severity: 'high', ts: daysBack(5), status: 'pending' },
+      { id: 'rep3', type: 'topic', targetId: 'tm2', name: 'dusk_pilot', title: 'What game genuinely changed how you think?', reason: 'dislike', severity: 'low', ts: daysBack(8), status: 'dismissed' },
+      { id: 'rep4', type: 'topic', targetId: 'el1', name: 'pixel_pete', title: 'Anyone up for a sci-fi book swap?', reason: 'spam', severity: 'low', ts: daysBack(12), status: 'removed' },
+    ],
+    hiddenTopics: [],
+    reportedTopics: [],
   };
 };
 

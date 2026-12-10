@@ -108,7 +108,7 @@ function FmtToggle({ value, onChange }) {
 }
 
 // ---- Chat window (draggable, Yahoo-IM style) ----
-function ChatWindow({ conv, myName, index, minimized, onMinimize, onClose, onSend, onMark }) {
+function ChatWindow({ conv, myName, index, minimized, onMinimize, onClose, onSend, onMark, onReport }) {
   const startPos = {
     left: Math.max(16, window.innerWidth - 380 - (index % 3) * 30),
     top: 90 + (index % 3) * 34,
@@ -167,6 +167,12 @@ function ChatWindow({ conv, myName, index, minimized, onMinimize, onClose, onSen
               <div key={i} className="fm-msg">
                 <span className="who" style={{ color: m.mine ? myColor : window.fmColorFor(conv.name) }}>{m.mine ? myName : conv.name}:</span>
                 <span className="txt">{m.text}</span>
+                {!m.mine && onReport && (
+                  <button type="button" style={{ marginLeft: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', fontSize: 10, padding: '0 2px', opacity: 0.6, lineHeight: 1 }}
+                    onClick={() => onReport({ type: 'message', id: conv.id + ':' + i, name: conv.name, title: m.text.slice(0, 60) })}>
+                    Report
+                  </button>
+                )}
               </div>
             )
         ))}

@@ -4,8 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
 <title>FriendMarket</title>
-<link rel="stylesheet" href="tokens.css" />
-<link rel="stylesheet" href="fm-app.css?v=6" />
+<link rel="stylesheet" href="fm-tokens.css" />
+<link rel="stylesheet" href="fm-app.css?v=9" />
 <style>
   html, body { margin: 0; height: 100%; background: #bfe6ff; }
   #root { height: 100vh; }
@@ -31,9 +31,9 @@
   );
 </script>
 
-<script type="text/babel" src="fm-app-data.jsx?v=17"></script>
-<script type="text/babel" src="fm-app-ui.jsx?v=10"></script>
-<script type="text/babel" src="fm-app-screens.jsx?v=39"></script>
+<script type="text/babel" src="fm-app-data.jsx?v=19"></script>
+<script type="text/babel" src="fm-app-ui.jsx?v=11"></script>
+<script type="text/babel" src="fm-app-screens.jsx?v=50"></script>
 
 <script type="text/babel">
 const { useState, useEffect, useRef, useCallback } = React;
@@ -48,8 +48,11 @@ function App() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeMin, setComposeMin] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [acctMenuOpen, setAcctMenuOpen] = useState(false);
+  const acctMenuRef = useRef(null);
   const [profileUser, setProfileUser] = useState(null);
   const [profileMin, setProfileMin] = useState(false);
+  const [deactivationNotice, setDeactivationNotice] = useState(null);
   const [dockOrder, setDockOrder] = useState([]); // keys in the order they were minimized
   const dockAdd = (k) => setDockOrder((d) => d.includes(k) ? d : [...d, k]);
   const dockRemove = (k) => setDockOrder((d) => d.filter((x) => x !== k));
@@ -59,6 +62,7 @@ function App() {
   const [toasts, setToasts] = useState([]);
   const [resetMode, setResetMode] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null); // topic id pending deletion
+  const [reportTarget, setReportTarget] = useState(null); // { type, id, name, title }
   const [theme, setTheme] = useState(() => localStorage.getItem('friendmarket:theme') || 'auto');
   const toastTimers = useRef({});
 
@@ -77,6 +81,51 @@ function App() {
   const onUnblock = (name) => {
     patch((p) => ({ ...p, blocked: (p.blocked || []).filter((b) => b !== name) }));
     addToast('✅', name + ' has been unblocked.');
+  };
+
+  // ---- report ----
+  const onReport = (reason, severity) => {
+    const target = reportTarget;
+    if (!target) return;
+    const report = { id: window.fmUid(), type: target.type, targetId: target.id, name: target.name, title: target.title || '', reason, severity, ts: Date.now(), status: 'pending' };
+    patch((p) => {
+      const next = { ...p, reports: [...(p.reports || []), report] };
+      if (severity === 'high' && target.type === 'topic') next.hiddenTopics = [...(p.hiddenTopics || []), target.id];
+      if (severity === 'low'  && target.type === 'topic') next.reportedTopics = [...(p.reportedTopics || []), target.id];
+      return next;
+    });
+  };
+
+  const onDismissReport = (reportId) => {
+    patch((p) => {
+      const report = (p.reports || []).find((r) => r.id === reportId);
+      const next = { ...p, reports: (p.reports || []).map((r) => r.id === reportId ? { ...r, status: 'dismissed' } : r) };
+      if (report && report.severity === 'high' && report.type === 'topic') {
+        next.hiddenTopics = (p.hiddenTopics || []).filter((id) => id !== report.targetId);
+      }
+      return next;
+    });
+  };
+
+  const onRemoveReport = (reportId) => {
+    patch((p) => ({
+      ...p,
+      reports: (p.reports || []).map((r) => r.id === reportId ? { ...r, status: 'removed' } : r),
+    }));
+  };
+
+  const onDeactivateUser = (username) => {
+    patch((p) => ({ ...p, deactivatedUsers: [...(p.deactivatedUsers || []), username] }));
+    setDeactivationNotice(username);
+  };
+
+  const onAppeal = (topicId) => {
+    patch((p) => ({
+      ...p,
+      hiddenTopics: (p.hiddenTopics || []).filter((id) => id !== topicId),
+      reports: (p.reports || []).map((r) => r.targetId === topicId ? { ...r, status: 'appealed' } : r),
+    }));
+    addToast('📋', 'Your appeal has been submitted. We will review it shortly.');
   };
 
   // resolve theme (auto follows system) -> data-theme on root
@@ -106,6 +155,14 @@ function App() {
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
   }, [menuOpen]);
+
+  // close the account dropdown on an outside click
+  useEffect(() => {
+    if (!acctMenuOpen) return;
+    const h = (e) => { if (acctMenuRef.current && !acctMenuRef.current.contains(e.target)) setAcctMenuOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [acctMenuOpen]);
 
   const patch = useCallback((fn) => setS((prev) => fn(prev)), []);
 
@@ -318,11 +375,16 @@ function App() {
 
   const blocked = s.blocked || [];
   const requestedTopicIds = new Set(s.requests.filter((r) => r.dir === 'outgoing' && r.topicId).map((r) => r.topicId));
-  const visibleTopics = s.topics.filter((t) => t.mine || (!blocked.includes(t.name) && (!requestedTopicIds.has(t.id) || recentRequested.has(t.id))));
+  const hiddenTopics = s.hiddenTopics || [];
+  const reportedTopics = new Set(s.reportedTopics || []);
+  const hiddenSet = new Set(hiddenTopics);
+  const visibleTopics = s.topics.filter((t) => t.mine || (!blocked.includes(t.name) && (!requestedTopicIds.has(t.id) || recentRequested.has(t.id)) && !hiddenSet.has(t.id) && !reportedTopics.has(t.id)));
   const visibleRequests = s.requests.filter((r) => !blocked.includes(r.name));
   const visibleConversations = Object.fromEntries(Object.entries(s.conversations).filter(([, c]) => !blocked.includes(c.name)));
 
   const pendingIncoming = visibleRequests.filter((r) => r.dir === 'incoming' && r.status === 'pending').length;
+  const activeUnreadCount = Object.values(visibleConversations).filter((c) => !c.outcome && c.unread > 0).length;
+  const chatsBadge = pendingIncoming + activeUnreadCount;
 
   const openChatIds = s.openChats.filter((id) => visibleConversations[id]);
 
@@ -343,23 +405,37 @@ function App() {
           <nav className="fm-nav">
             <button className={s.view === 'browse' ? 'is-active' : ''} onClick={() => goView('browse')}>Browse</button>
             <button className={s.view === 'requests' ? 'is-active' : ''} onClick={() => goView('requests')}>
-              Chats {pendingIncoming > 0 && <span className="fm-count">{pendingIncoming}</span>}
+              Chats {chatsBadge > 0 && <span className="fm-count">{chatsBadge}</span>}
             </button>
-            <button className={s.view === 'profile' ? 'is-active' : ''} onClick={() => goView('profile')}>My Account</button>
+            <div ref={acctMenuRef} style={{ position: 'relative' }}>
+              <button className={(s.view === 'profile' || s.view === 'admin') ? 'is-active' : ''}
+                onClick={() => setAcctMenuOpen((o) => !o)}>
+                Account
+              </button>
+              {acctMenuOpen && (
+                <div style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 30, minWidth: 148, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: '0 8px 24px rgba(20,70,110,.2)', padding: 4, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <button style={{ width: '100%', justifyContent: 'flex-start', fontWeight: s.view === 'profile' ? 700 : 400 }}
+                    onClick={() => { setAcctMenuOpen(false); goView('profile'); }}>My Account</button>
+                  <button style={{ width: '100%', justifyContent: 'flex-start', fontWeight: s.view === 'admin' ? 700 : 400 }}
+                    onClick={() => { setAcctMenuOpen(false); goView('admin'); }}>Admin</button>
+                </div>
+              )}
+            </div>
             <button className="fm-btn fm-btn--primary fm-nav-post" onClick={() => setComposeOpen(true)}>Post topic</button>
           </nav>
           <div className="fm-menu" ref={menuRef}>
             <button className="fm-menu-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu" aria-expanded={menuOpen}>
               <span className="fm-menu-ic">{'☰'}</span>
-              {pendingIncoming > 0 && <span className="fm-count fm-menu-count">{pendingIncoming}</span>}
+              {chatsBadge > 0 && <span className="fm-count fm-menu-count">{chatsBadge}</span>}
             </button>
             {menuOpen && (
               <div className="fm-menu-dd">
                 <button className={s.view === 'browse' ? 'is-active' : ''} onClick={() => goView('browse')}>Browse</button>
                 <button className={s.view === 'requests' ? 'is-active' : ''} onClick={() => goView('requests')}>
-                  Chats {pendingIncoming > 0 && <span className="fm-count">{pendingIncoming}</span>}
+                  Chats {chatsBadge > 0 && <span className="fm-count">{chatsBadge}</span>}
                 </button>
                 <button className={s.view === 'profile' ? 'is-active' : ''} onClick={() => goView('profile')}>My Account</button>
+                <button className={s.view === 'admin' ? 'is-active' : ''} onClick={() => goView('admin')}>Admin</button>
                 <div className="fm-menu-sep"></div>
                 <button className="fm-menu-post" onClick={() => { setComposeOpen(true); setMenuOpen(false); }}>{'+'} Post a new topic</button>
               </div>
@@ -368,9 +444,10 @@ function App() {
         </div>
         <MeBar account={s.account} onSetStatus={onSetStatus} onSetPresence={onSetPresence} />
 
-        {s.view === 'browse' && <BrowseScreen topics={visibleTopics} recentMine={recentMine} requestedIds={recentRequested} onReach={(t) => { setReachTopic(t); setReachMin(false); }} onDelete={onDeleteTopic} />}
+        {s.view === 'browse' && <BrowseScreen topics={visibleTopics} recentMine={recentMine} requestedIds={recentRequested} onReach={(t) => { setReachTopic(t); setReachMin(false); }} onDelete={onDeleteTopic} onReport={(t) => setReportTarget(t)} onBlock={onBlock} />}
         {s.view === 'requests' && <ChatsScreen requests={visibleRequests} conversations={visibleConversations} tab={reqTab} setTab={setReqTab} onAccept={onAccept} onDelete={onDelete} onOpenChat={(id) => { onOpenChat(id); }} />}
-        {s.view === 'profile' && <ProfileScreen account={s.account} topics={s.topics} conversations={visibleConversations} onReach={(t) => { setReachTopic(t); setReachMin(false); }} onDelete={onDeleteTopic} theme={theme} onSetTheme={setTheme} onLogout={onLogout} onDeleteAccount={onDeleteAccount} blocked={blocked} onUnblock={onUnblock} />}
+        {s.view === 'profile' && <ProfileScreen account={s.account} topics={s.topics} conversations={visibleConversations} onReach={(t) => { setReachTopic(t); setReachMin(false); }} onDelete={onDeleteTopic} theme={theme} onSetTheme={setTheme} onLogout={onLogout} onDeleteAccount={onDeleteAccount} blocked={blocked} onUnblock={onUnblock} hiddenTopics={hiddenTopics} onAppeal={onAppeal} />}
+        {s.view === 'admin' && <AdminScreen reports={s.reports || []} topics={s.topics} onDismiss={onDismissReport} onRemove={onRemoveReport} />}
       </div>
 
       {/* post a new topic modal */}
@@ -381,15 +458,22 @@ function App() {
       {profileUser && <UserProfileModal name={profileUser} topics={s.topics} requests={visibleRequests}
         conversations={visibleConversations} account={s.account} hidden={profileMin}
         blocked={blocked} onBlock={onBlock}
+        isAdmin={s.view === 'admin'}
+        onDeactivate={onDeactivateUser}
         onMinimize={() => { setProfileMin(true); dockAdd('profile'); }}
         onReach={(t) => { setReachTopic(t); setReachMin(false); }} onClose={() => { setProfileUser(null); setProfileMin(false); dockRemove('profile'); }} />}
+      {deactivationNotice && <DeactivationNotice name={deactivationNotice} onDismiss={() => setDeactivationNotice(null)} />}
 
       {/* chat windows (minimized ones stay mounted but hidden) */}
       {openChatIds.map((id, i) => (
         <ChatWindow key={id} conv={visibleConversations[id]} myName={s.account.username} index={i}
           minimized={minChats.includes(id)}
-          onMinimize={onMinChat} onClose={onCloseChat} onSend={onSendMessage} onMark={onMark} />
+          onMinimize={onMinChat} onClose={onCloseChat} onSend={onSendMessage} onMark={onMark}
+          onReport={(t) => setReportTarget(t)} />
       ))}
+
+      {/* report modal */}
+      {reportTarget && <ReportModal target={reportTarget} onClose={() => setReportTarget(null)} onReport={onReport} onBlock={onBlock} />}
 
       {/* reach-out modal (stays mounted while minimized to keep your draft) */}
       {reachTopic && <ReachOutModal topic={reachTopic} hidden={reachMin}

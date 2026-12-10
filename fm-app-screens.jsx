@@ -281,8 +281,102 @@ function ComposeModal({ onPost, onClose, hidden, onMinimize }) {
   );
 }
 
+// ---------- REPORT MODAL ----------
+const FM_REPORT_REASONS = [
+  { id: 'illegal',    label: 'Illegal content',                severity: 'high' },
+  { id: 'violence',  label: 'Violence or hate speech',         severity: 'high' },
+  { id: 'sexual',    label: 'Sexual content',                  severity: 'high' },
+  { id: 'harassment',label: 'Harassment or unwanted contact',  severity: 'high' },
+  { id: 'spam',      label: 'Spam or scam',                    severity: 'low'  },
+  { id: 'dislike',   label: "I just don't like it",            severity: 'low'  },
+];
+
+function ReportModal({ target, onClose, onReport, onBlock }) {
+  const [step, setStep] = React.useState('reason');
+  const [reason, setReason] = React.useState('');
+
+  const submit = () => {
+    const r = FM_REPORT_REASONS.find((x) => x.id === reason);
+    onReport(r.id, r.severity);
+    setStep('thanks');
+  };
+
+  return (
+    <div className="fm-backdrop">
+      <div className="fm-modal fm-win" style={{ maxWidth: 380 }}>
+        <div className="fm-titlebar">
+          <span className="fm-tb-title">Report</span>
+          <WinButtons variant="popup" onClose={onClose} />
+        </div>
+        <div className="fm-modal-body">
+          {step === 'reason' ? (
+            <React.Fragment>
+              <p style={{ margin: '0 0 14px', color: 'var(--text)' }}>Why are you reporting this?</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {FM_REPORT_REASONS.map((r) => (
+                  <label key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 14 }}>
+                    <input type="radio" name="report-reason" value={r.id} checked={reason === r.id} onChange={() => setReason(r.id)} />
+                    {r.label}
+                  </label>
+                ))}
+              </div>
+              <button className="fm-btn fm-btn--primary" disabled={!reason} onClick={submit} style={{ marginTop: 18, width: '100%' }}>Submit report</button>
+            </React.Fragment>
+          ) : (
+            <React.Fragment>
+              <p style={{ margin: '0 0 6px', color: 'var(--text)', fontWeight: 600 }}>Thanks for letting us know.</p>
+              <p style={{ margin: '0 0 18px', color: 'var(--muted)', fontSize: 13 }}>We will review this as soon as possible.</p>
+              <p style={{ margin: '0 0 12px', color: 'var(--text)', fontSize: 14 }}>Would you also like to block <b style={{ color: window.fmColorFor(target.name) }}>{target.name}</b>?</p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button className="fm-btn fm-btn--danger" onClick={() => { onBlock(target.name); onClose(); }}>Block {target.name}</button>
+                <button className="fm-btn fm-btn--ghost" onClick={onClose}>No thanks</button>
+              </div>
+            </React.Fragment>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------- TOPIC ROW ----------
-function TopicRow({ topic, onReach, onDelete, requested, compact }) {
+function TopicMenu({ topic, onReport, onBlock }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button type="button" aria-label="More options"
+        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', fontSize: 17, lineHeight: 1, padding: '2px 5px', borderRadius: 4 }}
+        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>
+        {'⋯'}
+      </button>
+      {open && (
+        <div style={{ position: 'absolute', right: 0, top: '100%', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, padding: '4px 0', minWidth: 148, zIndex: 20, boxShadow: '0 4px 14px rgba(0,0,0,0.13)' }}>
+          {onReport && (
+            <button type="button" style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: '8px 14px', fontSize: 13, color: 'var(--danger, #c0392b)' }}
+              onClick={() => { setOpen(false); onReport({ type: 'topic', id: topic.id, name: topic.name, title: topic.title }); }}>
+              Report
+            </button>
+          )}
+          {onBlock && (
+            <button type="button" style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: '8px 14px', fontSize: 13, color: 'var(--danger, #c0392b)' }}
+              onClick={() => { setOpen(false); onBlock(topic.name); }}>
+              Block
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TopicRow({ topic, onReach, onDelete, requested, compact, onReport, onBlock }) {
   const mine = topic.mine;
   const r = topic.replies || 0;
   return (
@@ -305,7 +399,10 @@ function TopicRow({ topic, onReach, onDelete, requested, compact }) {
           <span className="fm-replies"><b>{r}</b> {r === 1 ? 'friend reached out' : 'friends reached out'}</span>
         </div>
       </div>
-      <span className="fm-time">{window.fmTimeLabel(topic.ts)}</span>
+      <div style={{ position: 'absolute', top: 10, right: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span className="fm-time" style={{ position: 'static' }}>{window.fmTimeLabel(topic.ts)}</span>
+        {!mine && (onReport || onBlock) && <TopicMenu topic={topic} onReport={onReport} onBlock={onBlock} />}
+      </div>
       {mine && onDelete && (
         <button type="button" className="fm-btn fm-btn--ghost fm-btn--sm fm-btn--danger fm-cta" onClick={() => onDelete(topic.id)}>Delete</button>
       )}
@@ -360,7 +457,7 @@ function PagedList({ items, perPage, render, empty, containerClass, resetKey }) 
 const FM_SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['most', 'Most replies'], ['least', 'Least replies']];
 const FM_PER_PAGE = 10;
 
-function BrowseScreen({ topics, recentMine, requestedIds, onReach, onDelete }) {
+function BrowseScreen({ topics, recentMine, requestedIds, onReach, onDelete, onReport, onBlock }) {
   const [q, setQ] = React.useState('');
   const [cat, setCat] = React.useState('All');
   const [sort, setSort] = React.useState('newest');
@@ -405,7 +502,7 @@ function BrowseScreen({ topics, recentMine, requestedIds, onReach, onDelete }) {
         <PagedList items={list} perPage={FM_PER_PAGE} containerClass="fm-feed"
           resetKey={q + '|' + cat + '|' + sort}
           empty={<div className="fm-empty"><div className="big"><Hug /></div>No topics match. Try a different search or category.</div>}
-          render={(t) => <TopicRow key={t.id} topic={t} onReach={onReach} onDelete={onDelete} requested={requestedIds && requestedIds.has(t.id)} />} />
+          render={(t) => <TopicRow key={t.id} topic={t} onReach={onReach} onDelete={onDelete} requested={requestedIds && requestedIds.has(t.id)} onReport={onReport} onBlock={onBlock} />} />
       </div>
     </div>
   );
@@ -548,7 +645,7 @@ function ChatCard({ c, onOpenChat, past }) {
         <div className="fm-req-foot">
           <span className="spacer"></span>
           <button className={'fm-btn fm-btn--sm ' + (past ? 'fm-btn--ghost' : 'fm-btn--primary')} onClick={() => onOpenChat(c.id)}>
-            {past ? 'View chat' : (unread ? 'Read & reply' : 'Open chat')}
+            {past ? 'View chat' : 'Open chat'}
           </button>
         </div>
       </div>
@@ -569,9 +666,11 @@ function ChatsScreen({ requests, conversations, tab, setTab, onAccept, onDelete,
   });
   const past = convs.filter((c) => c.outcome).sort((a, b) => lastTs(b) - lastTs(a));
 
+  const activeUnread = active.filter((c) => c.unread > 0).length;
+
   const tabs = [
     ['incoming', 'Incoming', incoming.length],
-    ['active', 'Active', active.length],
+    ['active', 'Active', activeUnread],
     ['past', 'Past', past.length],
     ['sent', 'Sent', sent.length],
   ];
@@ -582,7 +681,7 @@ function ChatsScreen({ requests, conversations, tab, setTab, onAccept, onDelete,
         <div className="fm-rtabs">
           {tabs.map(([k, label, count]) => (
             <button key={k} className={'fm-rtab' + (tab === k ? ' is-on' : '')} onClick={() => setTab(k)}>
-              {label}{k === 'incoming' && count > 0 && <span className="fm-count">{count}</span>}
+              {label}{(k === 'incoming' || k === 'active') && count > 0 && <span className="fm-count">{count}</span>}
             </button>
           ))}
         </div>
@@ -615,8 +714,9 @@ function ChatsScreen({ requests, conversations, tab, setTab, onAccept, onDelete,
 }
 
 // ---------- PROFILE ----------
-function ProfileScreen({ account, topics, conversations, onReach, onDelete, theme, onSetTheme, onLogout, onDeleteAccount, blocked, onUnblock }) {
+function ProfileScreen({ account, topics, conversations, onReach, onDelete, theme, onSetTheme, onLogout, onDeleteAccount, blocked, onUnblock, hiddenTopics, onAppeal }) {
   const mine = topics.filter((t) => t.mine);
+  const hiddenSet = new Set(hiddenTopics || []);
   const convs = Object.values(conversations);
   const success = convs.filter((c) => c.outcome === 'success').length;
   const [confirmDeleteAccount, setConfirmDeleteAccount] = React.useState(false);
@@ -657,7 +757,17 @@ function ProfileScreen({ account, topics, conversations, onReach, onDelete, them
         <div className="fm-section"><h3>Your topics</h3></div>
         <PagedList items={mine} perPage={5} containerClass="fm-feed" resetKey="mine"
           empty={<div className="fm-empty" style={{ padding: 20 }}>You haven't posted a topic yet.</div>}
-          render={(t) => <TopicRow key={t.id} topic={{ ...t, status: account.status }} onReach={onReach || (() => {})} onDelete={onDelete} />} />
+          render={(t) => (
+            <div key={t.id}>
+              <TopicRow topic={{ ...t, status: account.status }} onReach={onReach || (() => {})} onDelete={onDelete} />
+              {hiddenSet.has(t.id) && (
+                <div style={{ margin: '-6px 12px 10px', padding: '8px 12px', background: 'rgba(255,180,0,0.12)', border: '1px solid rgba(255,180,0,0.3)', borderRadius: 6, fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: 'var(--muted)' }}>This topic was hidden following a report.</span>
+                  {onAppeal && <button className="fm-btn fm-btn--sm" onClick={() => onAppeal(t.id)}>Appeal</button>}
+                </div>
+              )}
+            </div>
+          )} />
         {blockedList.length > 0 && (
           <>
             <div className="fm-section"><h3>Blocked users</h3></div>
@@ -729,7 +839,7 @@ function Stat({ n, label }) {
 }
 
 // ---------- USER PROFILE (someone else's) ----------
-function UserProfileModal({ name, topics, requests, conversations, account, onReach, onClose, hidden, onMinimize, blocked, onBlock }) {
+function UserProfileModal({ name, topics, requests, conversations, account, onReach, onClose, hidden, onMinimize, blocked, onBlock, isAdmin, onDeactivate }) {
   const isMe = account && account.username === name;
   const theirTopics = topics.filter((t) => t.name === name && (isMe || !t.mine));
   const fromTopic = topics.find((t) => t.name === name);
@@ -739,6 +849,7 @@ function UserProfileModal({ name, topics, requests, conversations, account, onRe
   const status = isMe ? (account.status || '') : ((fromTopic && fromTopic.status) || (fromReq && fromReq.senderStatus) || '');
   const convCount = Object.values(conversations).filter((c) => c.name === name).length;
   const [confirmBlock, setConfirmBlock] = React.useState(false);
+  const [confirmDeactivate, setConfirmDeactivate] = React.useState(false);
 
   return (
     <div className={'fm-backdrop' + (hidden ? ' is-hidden' : '')} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -777,7 +888,13 @@ function UserProfileModal({ name, topics, requests, conversations, account, onRe
             )}
           </div>
           {!isMe && (
-            <div style={{ borderTop: '1px solid var(--border)', marginTop: 8, paddingTop: 10, display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ borderTop: '1px solid var(--border)', marginTop: 8, paddingTop: 10, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              {isAdmin && (
+                <button type="button" className="fm-btn fm-btn--danger" style={{ fontSize: 12, background: 'linear-gradient(#fff,#ffeae6)', color: '#b23a2a' }}
+                  onClick={() => setConfirmDeactivate(true)}>
+                  Deactivate {name}
+                </button>
+              )}
               <button type="button" className="fm-btn fm-btn--danger" style={{ fontSize: 12 }}
                 onClick={() => setConfirmBlock(true)}>
                 Block {name}
@@ -791,6 +908,13 @@ function UserProfileModal({ name, topics, requests, conversations, account, onRe
             confirmLabel={'Block ' + name}
             onConfirm={() => { setConfirmBlock(false); onBlock && onBlock(name); }}
             onCancel={() => setConfirmBlock(false)} />
+        )}
+        {confirmDeactivate && (
+          <ConfirmModal
+            message={'Deactivate ' + name + '? This will immediately lock the account. The user will see a deactivation notice.'}
+            confirmLabel={'Deactivate ' + name}
+            onConfirm={() => { setConfirmDeactivate(false); onDeactivate && onDeactivate(name); onClose(); }}
+            onCancel={() => setConfirmDeactivate(false)} />
         )}
       </div>
     </div>
@@ -859,4 +983,126 @@ function ResetPasswordScreen({ onDone }) {
   );
 }
 
-Object.assign(window, { AuthScreen, MeBar, ComposeModal, TopicRow, Pager, PagedList, BrowseScreen, ReachOutModal, ChatsScreen, ProfileScreen, Stat, UserProfileModal, ResetPasswordScreen });
+// ---------- ADMIN QUEUE ----------
+function AdminScreen({ reports, topics, onDismiss, onRemove }) {
+  const [tab, setTab] = React.useState('pending');
+
+  const reasonLabel = (id) => {
+    const r = FM_REPORT_REASONS.find((x) => x.id === id);
+    return r ? r.label : id;
+  };
+
+  const getTopicInfo = (report) => {
+    const t = (topics || []).find((x) => x.id === report.targetId);
+    return { title: report.title || (t ? t.title : report.targetId), creator: t ? t.name : null };
+  };
+
+  const all = reports || [];
+  const pending = all.filter((r) => r.status === 'pending' || r.status === 'appealed');
+  const resolved = all.filter((r) => r.status === 'dismissed' || r.status === 'removed');
+  const list = tab === 'pending' ? pending : resolved;
+
+  const statusColor = { high: '#c0392b', low: 'var(--muted)' };
+  const statusLabel = { pending: 'Pending', appealed: 'Appealed', dismissed: 'Dismissed', removed: 'Removed' };
+
+  return (
+    <div className="fm-screen">
+      <div className="fm-feed-head">
+        <h2>Reports</h2>
+      </div>
+      <div style={{ padding: '0 20px 16px' }}>
+        <div className="fm-tabs">
+          <button className={tab === 'pending' ? 'is-on' : ''} onClick={() => setTab('pending')}>
+            Pending {pending.length > 0 && <span className="fm-count" style={{ marginLeft: 4 }}>{pending.length}</span>}
+          </button>
+          <button className={tab === 'resolved' ? 'is-on' : ''} onClick={() => setTab('resolved')}>
+            Resolved
+          </button>
+        </div>
+      </div>
+      {list.length === 0 ? (
+        <div className="fm-empty" style={{ marginTop: 32 }}>
+          <div className="big"><Hug /></div>
+          {tab === 'pending' ? 'No pending reports.' : 'Nothing resolved yet.'}
+        </div>
+      ) : (
+        <div className="fm-reqs tail" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {list.map((report) => {
+            const { title: topicTitle, creator } = getTopicInfo(report);
+            const openUser = (name) => window.fmOpenUser && window.fmOpenUser(name);
+            return (
+            <div key={report.id} className="fm-admin-card">
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.4px', textTransform: 'uppercase',
+                      color: statusColor[report.severity] || 'var(--muted)',
+                      background: report.severity === 'high' ? '#fde8e8' : 'var(--line-2)',
+                      borderRadius: 4, padding: '2px 6px' }}>
+                      {report.severity}
+                    </span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{reasonLabel(report.reason)}</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)', marginLeft: 'auto' }}>{window.fmTimeLabel(report.ts)}</span>
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--ink)', marginBottom: 4 }}>
+                    <span style={{ color: 'var(--muted)', fontSize: 12 }}>{report.type}: </span>
+                    <b>{topicTitle}</b>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    {creator && (
+                      <span>Posted by <button type="button" onClick={() => openUser(creator)}
+                        style={{ font: 'inherit', fontSize: 12, fontWeight: 700, color: 'var(--accent)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}>
+                        {creator}
+                      </button></span>
+                    )}
+                    <span>Reported by <button type="button" onClick={() => openUser(report.name)}
+                      style={{ font: 'inherit', fontSize: 12, fontWeight: 700, color: 'var(--accent)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}>
+                      {report.name}
+                    </button>
+                    {report.status !== 'pending' && (
+                      <span style={{ marginLeft: 8, fontStyle: 'italic', color: 'var(--muted)', fontWeight: 400 }}>· {statusLabel[report.status] || report.status}</span>
+                    )}
+                    </span>
+                  </div>
+                </div>
+                {(report.status === 'pending' || report.status === 'appealed') && (
+                  <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                    <button type="button" className="fm-btn fm-btn--ghost fm-btn--sm"
+                      onClick={() => onDismiss(report.id)}>
+                      Dismiss
+                    </button>
+                    <button type="button" className="fm-btn fm-btn--sm"
+                      style={{ background: 'var(--danger, #c0392b)', color: '#fff', border: 'none' }}
+                      onClick={() => onRemove(report.id)}>
+                      Remove
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- DEACTIVATION NOTICE ----------
+function DeactivationNotice({ name, onDismiss }) {
+  return (
+    <div className="fm-deact-overlay">
+      <div className="fm-deact-card">
+        <div style={{ fontSize: 36, marginBottom: 12 }}>🔒</div>
+        <h2>Account deactivated</h2>
+        <p>Following our review of a report about one of your topics, your account has been deactivated.</p>
+        <p>If you believe this is a mistake, please reach out to us at <a href="mailto:support@friendmarket.app">support@friendmarket.app</a> and we will look into it.</p>
+        <div className="fm-deact-ok">
+          <button type="button" className="fm-btn fm-btn--ghost" style={{ fontSize: 13 }} onClick={onDismiss}>Dismiss (admin preview)</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+Object.assign(window, { AuthScreen, MeBar, ComposeModal, TopicRow, Pager, PagedList, BrowseScreen, ReachOutModal, ChatsScreen, ProfileScreen, Stat, UserProfileModal, ResetPasswordScreen, ReportModal, AdminScreen, DeactivationNotice });
