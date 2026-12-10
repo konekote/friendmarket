@@ -159,11 +159,10 @@ window.fmLoad = function () {
     const raw = localStorage.getItem(window.FM_STORE_KEY);
     if (raw) {
       const stored = JSON.parse(raw);
-      // Always ensure seed topics are present so Browse is never empty for real users
       const seed = window.fmSeed();
-      const existingIds = new Set((stored.topics || []).map((t) => t.id));
-      const missingSeeds = seed.topics.filter((t) => !t.mine && !existingIds.has(t.id));
-      if (missingSeeds.length > 0) stored.topics = [...(stored.topics || []), ...missingSeeds];
+      const seedIds = new Set(seed.topics.map((t) => t.id));
+      const myTopics = (stored.topics || []).filter((t) => !seedIds.has(t.id));
+      stored.topics = [...myTopics, ...seed.topics];
       return stored;
     }
   } catch (e) {}
